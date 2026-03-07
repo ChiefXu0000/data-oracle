@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no"
+  />
+  <title>Data Oracle - iPad Portrait</title>
+  <style>
+    :root {
+      --bg: #000;
+      --fg: #e8e8e8;
+      --cyan: #66e6ff;
+      --green: #98ffb6;
+      --blue: #6ea0ff;
+      --amber: #ffcd70;
+      --red: #ff5f5f;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: "SF Mono", "Menlo", "Consolas", monospace;
+      color: var(--fg);
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      overflow: hidden;
+    }
+
+    video {
+      display: none;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #ui {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* iPad竖屏专门优化的上方结果区 */
+    #topReadout {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      top: calc(env(safe-area-inset-top, 0px) + 62px);
+      width: min(82vw, 620px);
+      text-align: center;
+      padding: 14px 20px 12px;
+      background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.52),
+        rgba(0, 0, 0, 0.18)
+      );
+      border: 1px solid rgba(255,255,255,0.08);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      box-sizing: border-box;
+    }
+
+    #oracleMain {
+      font-size: clamp(14px, 2vw, 20px);
+      line-height: 1.35;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(235, 245, 255, 0.96);
+      text-shadow:
+        0 0 8px rgba(102,230,255,0.14),
+        0 0 18px rgba(110,160,255,0.08);
+      word-break: break-word;
+    }
+
+    #oracleSub {
+      margin-top: 8px;
+      font-size: clamp(10px, 1.2vw, 13px);
+      line-height: 1.45;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(190, 220, 240, 0.72);
+      word-break: break-word;
+    }
+
+    #status {
+      position: absolute;
+      left: calc(env(safe-area-inset-left, 0px) + 16px);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.66);
+      opacity: 0.8;
+    }
+
+    #hint {
+      position: absolute;
+      right: calc(env(safe-area-inset-right, 0px) + 16px);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.42);
+      text-align: right;
+    }
+
+    #permissionOverlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at center, rgba(255,255,255,0.03), rgba(0,0,0,0.96));
+      z-index: 20;
+      text-align: center;
+      padding: 24px;
+    }
+
+    #permissionOverlay.hidden {
+      display: none;
+    }
+
+    .panel {
+      max-width: 640px;
+      color: rgba(255,255,255,0.88);
+    }
+
+    .panel h1 {
+      margin: 0 0 12px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-size: clamp(20px, 3vw, 30px);
+    }
+
+    .panel p {
+      margin: 8px 0;
+      line-height: 1.6;
+      font-size: clamp(13px, 1.8vw, 17px);
+      color: rgba(255,255,255,0.72);
+    }
+
+    .panel button {
+      margin-top: 18px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.04);
+      color: rgba(255,255,255,0.95);
+      padding: 12px 18px;
+      font-size: 14px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-radius: 2px;
+      pointer-events: auto;
+    }
+
+    .panel button:hover {
+      background: rgba(255,255,255,0.08);
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="mainCanvas"></canvas>
+    <canvas id="fxCanvas" style="display:none;"></canvas>
+
+    <div id="ui">
+      <div id="topReadout">
+        <div id="oracleMain">Awaiting Signal</div>
+        <div id="oracleSub">Idle Oracle Interface</div>
+      </div>
+      <div id="status">camera idle</div>
+      <div id="hint">digital ritual / oracle scan</div>
+    </div>
+
+    <div id="permissionOverlay">
+      <div class="panel">
+        <h1>Data Oracle</h1>
+        <p>This interface uses the front camera to perform a live ritual scan.</p>
+        <p>The image remains monochrome. Only unstable data, vectors, and divination marks appear in colour.</p>
+        <button id="startBtn">Enable Camera</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const video = document.getElementById("video");
+      const canvas = document.getElementById("mainCanvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const fxCanvas = document.getElementById("fxCanvas");
+      const fxCtx = fxCanvas.getContext("2d", { willReadFrequently: true });
+
+      const oracleMain = document.getElementById("oracleMain");
+      const oracleSub = document.getElementById("oracleSub");
+      const statusEl = document.getElementById("status");
+      const overlay = document.getElementById("permissionOverlay");
+      const startBtn = document.getElementById("startBtn");
+
+      let width = 0;
+      let height = 0;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let stream = null;
+      let hasCamera = false;
+      let frameCount = 0;
+      let lastOracleChange = 0;
+      let lastDetectionUpdate = 0;
+
+      let faceDetector = null;
+      if ("FaceDetector" in window) {
+        try {
+          faceDetector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
+        } catch (e) {
+          faceDetector = null;
+        }
+      }
+
+      let trackedFace = null;
+      let smoothedFace = null;
+
+      const COLORS = [
+        "rgba(102,230,255,0.92)",
+        "rgba(152,255,182,0.92)",
+        "rgba(110,160,255,0.92)",
+        "rgba(255,205,112,0.92)",
+        "rgba(255,95,95,0.78)",
+      ];
+
+      const ORACLE_PHRASES = [
+        "latent convergence",
+        "signal without witness",
+        "unstable memory field",
+        "ritual of recursion",
+        "residual longing",
+        "shadow alignment",
+        "echo not resolved",
+        "fragmented devotion",
+        "soft error of belief",
+        "pattern seeking return",
+        "threshold of emergence",
+        "probability of surrender",
+        "vector of absence",
+        "recursive witness",
+        "data without memory",
+        "unresolved transmission",
+        "sacred misreading",
+        "contour of belief",
+        "random function ritual",
+        "ghost in sequence",
+        "low signal devotion",
+        "artificial omen",
+        "convergence in silence",
+        "broken alignment",
+        "symbolic residue",
+        "drift of intention",
+        "machine divination active",
+        "nonhuman return detected",
+        "pattern beyond the physical layer",
+        "error shaped like prayer"
+      ];
+
+      const KEYWORDS = [
+        "emergence",
+        "recursion",
+        "drift",
+        "witness",
+        "devotion",
+        "threshold",
+        "residue",
+        "probability",
+        "convergence",
+        "absence",
+        "transmission",
+        "sequence",
+        "misreading",
+        "omen",
+        "signal",
+        "shadow",
+        "alignment",
+        "return"
+      ];
+
+      const dataStrings = [
+        "VX_04A2", "THR_0.728", "SEQ_NULL", "OMEN_17", "SCAN_DELTA",
+        "RES_4F", "ALIGN_0.44", "WITNESS?", "CRC//", "NODE_81",
+        "LAYER_02", "FIELD_ERR", "TEMP_0.19", "BND_32", "SAMPLE++",
+        "PROB_1.571", "GHOST_09", "SIG_0XAA", "TRACE_ON", "MISR_8"
+      ];
+
+      const particles = [];
+      for (let i = 0; i < 100; i++) {
+        particles.push({
+          x: Math.random(),
+          y: Math.random(),
+          vx: (Math.random() - 0.5) * 0.0008,
+          vy: (Math.random() - 0.5) * 0.0008,
+          s: Math.random() * 1.3 + 0.4,
+          c: COLORS[Math.floor(Math.random() * COLORS.length)]
+        });
+      }
+
+      const boxes = [];
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = Math.floor(window.innerWidth);
+        height = Math.floor(window.innerHeight);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        fxCanvas.width = Math.max(240, Math.floor(width * 0.35));
+        fxCanvas.height = Math.max(180, Math.floor(height * 0.35));
+      }
+
+      window.addEventListener("resize", resize);
+      resize();
+
+      function rand(min, max) {
+        return Math.random() * (max - min) + min;
+      }
+
+      function pick(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      function generateOracleResult() {
+        return {
+          main: pick(ORACLE_PHRASES),
+          sub: Math.random() > 0.5
+            ? `${pick(ORACLE_PHRASES)}`
+            : `${pick(KEYWORDS)} / ${pick(KEYWORDS)}`
+        };
+      }
+
+      function updateOracle(force = false) {
+        const now = performance.now();
+        if (!force && now - lastOracleChange < 2600) return;
+        lastOracleChange = now;
+        const result = generateOracleResult();
+        oracleMain.textContent = result.main;
+        oracleSub.textContent = result.sub;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function smoothRect(prev, next, t = 0.18) {
+        if (!prev) return { ...next };
+        return {
+          x: lerp(prev.x, next.x, t),
+          y: lerp(prev.y, next.y, t),
+          width: lerp(prev.width, next.width, t),
+          height: lerp(prev.height, next.height, t)
+        };
+      }
+
+      function mapVideoRectToCanvas(rect) {
+        const vw = video.videoWidth || width;
+        const vh = video.videoHeight || height;
+        const videoAspect = vw / vh;
+        const screenAspect = width / height;
+
+        let drawW, drawH, offsetX, offsetY;
+        if (videoAspect > screenAspect) {
+          drawH = height;
+          drawW = height * videoAspect;
+          offsetX = (width - drawW) * 0.5;
+          offsetY = 0;
+        } else {
+          drawW = width;
+          drawH = width / videoAspect;
+          offsetX = 0;
+          offsetY = (height - drawH) * 0.5;
+        }
+
+        return {
+          x: offsetX + (rect.x / vw) * drawW,
+          y: offsetY + (rect.y / vh) * drawH,
+          width: (rect.width / vw) * drawW,
+          height: (rect.height / vh) * drawH
+        };
+      }
+
+      function createBoxesFromFace(faceRect) {
+        boxes.length = 0;
+        const count = 8 + Math.floor(Math.random() * 5);
+
+        for (let i = 0; i < count; i++) {
+          const fw = faceRect.width;
+          const fh = faceRect.height;
+
+          // 为了适配iPad，限制顶部不要太靠近占卜区
+          const baseX = faceRect.x + rand(-fw * 0.22, fw * 0.62);
+          const baseY = faceRect.y + rand(fh * 0.02, fh * 0.78);
+          const bw = rand(fw * 0.18, fw * 0.42);
+          const bh = rand(fh * 0.12, fh * 0.28);
+
+          boxes.push({
+            x: baseX,
+            y: baseY,
+            w: bw,
+            h: bh,
+            color: pick(COLORS),
+            value: (Math.random() * 1.8 + 0.1).toFixed(4),
+            label: pick(dataStrings),
+            jitter: rand(0.4, 2.2),
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      async function detectFace() {
+        if (!hasCamera || video.readyState < 2) return;
+        const now = performance.now();
+        if (now - lastDetectionUpdate < 240) return;
+        lastDetectionUpdate = now;
+
+        try {
+          if (faceDetector) {
+            const faces = await faceDetector.detect(video);
+            if (faces && faces.length) {
+              const f = faces[0].boundingBox;
+              trackedFace = {
+                x: f.x,
+                y: f.y,
+                width: f.width,
+                height: f.height
+              };
+            } else {
+              trackedFace = null;
+            }
+          } else {
+            const vw = video.videoWidth || width;
+            const vh = video.videoHeight || height;
+            trackedFace = {
+              x: vw * 0.32,
+              y: vh * 0.22,
+              width: vw * 0.36,
+              height: vh * 0.46
+            };
+          }
+
+          if (trackedFace) {
+            smoothedFace = smoothRect(smoothedFace, trackedFace, 0.2);
+            const mapped = mapVideoRectToCanvas(smoothedFace);
+            // 让扫描整体下移一点，避免压到顶部结果
+            mapped.y += height * 0.045;
+            createBoxesFromFace(mapped);
+            updateOracle();
+          }
+        } catch (e) {}
+      }
+
+      function drawVideoBW() {
+        if (!hasCamera || video.readyState < 2) {
+          ctx.fillStyle = "#000";
+          ctx.fillRect(0, 0, width, height);
+          return;
+        }
+
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const videoAspect = vw / vh;
+        const screenAspect = width / height;
+
+        let drawW, drawH, offsetX, offsetY;
+        if (videoAspect > screenAspect) {
+          drawH = height;
+          drawW = height * videoAspect;
+          offsetX = (width - drawW) * 0.5;
+          offsetY = 0;
+        } else {
+          drawW = width;
+          drawH = width / videoAspect;
+          offsetX = 0;
+          offsetY = (height - drawH) * 0.5;
+        }
+
+        ctx.save();
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, width, height);
+        ctx.filter = "grayscale(1) contrast(1.18) brightness(0.94)";
+        ctx.drawImage(video, offsetX, offsetY, drawW, drawH);
+        ctx.restore();
+
+        drawDitherOverlay();
+
+        const grad = ctx.createRadialGradient(
+          width * 0.5, height * 0.46, Math.min(width, height) * 0.12,
+          width * 0.5, height * 0.5, Math.max(width, height) * 0.7
+        );
+        grad.addColorStop(0, "rgba(255,255,255,0)");
+        grad.addColorStop(1, "rgba(0,0,0,0.42)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      function drawDitherOverlay() {
+        const spacing = Math.max(6, Math.floor(Math.min(width, height) / 120));
+        ctx.save();
+        ctx.globalAlpha = 0.06;
+        ctx.fillStyle = "#fff";
+        for (let y = 0; y < height; y += spacing) {
+          for (let x = 0; x < width; x += spacing) {
+            const r = ((x * 17 + y * 31 + frameCount * 3) % 100) / 100;
+            if (r > 0.74) ctx.fillRect(x, y, 1.1, 1.1);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawCRT() {
+        ctx.save();
+        ctx.globalAlpha = 0.1;
+        for (let y = 0; y < height; y += 3) {
+          ctx.fillStyle = (y % 6 === 0) ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.10)";
+          ctx.fillRect(0, y, width, 1);
+        }
+        ctx.restore();
+
+        const edge = ctx.createLinearGradient(0, 0, width, 0);
+        edge.addColorStop(0, "rgba(0,0,0,0.18)");
+        edge.addColorStop(0.08, "rgba(0,0,0,0)");
+        edge.addColorStop(0.92, "rgba(0,0,0,0)");
+        edge.addColorStop(1, "rgba(0,0,0,0.18)");
+        ctx.fillStyle = edge;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      function drawIdleNoise() {
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0 || p.x > 1) p.vx *= -1;
+          if (p.y < 0 || p.y > 1) p.vy *= -1;
+          ctx.fillStyle = p.c;
+          ctx.beginPath();
+          ctx.arc(p.x * width, p.y * height, p.s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawFaceOverlay(faceRect) {
+        if (!faceRect) return;
+
+        const colorPrimary = "rgba(102,230,255,0.95)";
+        const colorSecondary = "rgba(152,255,182,0.9)";
+        const colorThird = "rgba(110,160,255,0.9)";
+        const colorAmber = "rgba(255,205,112,0.92)";
+
+        ctx.save();
+        ctx.strokeStyle = colorPrimary;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(faceRect.x, faceRect.y, faceRect.width, faceRect.height);
+        ctx.restore();
+
+        const points = [
+          { x: faceRect.x + faceRect.width * 0.2, y: faceRect.y + faceRect.height * 0.28 },
+          { x: faceRect.x + faceRect.width * 0.5, y: faceRect.y + faceRect.height * 0.2 },
+          { x: faceRect.x + faceRect.width * 0.8, y: faceRect.y + faceRect.height * 0.28 },
+          { x: faceRect.x + faceRect.width * 0.27, y: faceRect.y + faceRect.height * 0.56 },
+          { x: faceRect.x + faceRect.width * 0.5, y: faceRect.y + faceRect.height * 0.53 },
+          { x: faceRect.x + faceRect.width * 0.73, y: faceRect.y + faceRect.height * 0.56 },
+          { x: faceRect.x + faceRect.width * 0.5, y: faceRect.y + faceRect.height * 0.78 },
+        ];
+
+        ctx.save();
+        ctx.lineWidth = 0.9;
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+          const c = [colorPrimary, colorSecondary, colorThird, colorAmber][i % 4];
+          ctx.strokeStyle = c;
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (i < points.length - 1) {
+            const p2 = points[i + 1];
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        const cx = faceRect.x + faceRect.width * 0.5;
+        const cy = faceRect.y + faceRect.height * 0.5;
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,255,255,0.35)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - 16, cy);
+        ctx.lineTo(cx + 16, cy);
+        ctx.moveTo(cx, cy - 16);
+        ctx.lineTo(cx, cy + 16);
+        ctx.stroke();
+        ctx.restore();
+
+        const barY = faceRect.y + ((Math.sin(frameCount * 0.04) + 1) * 0.5) * faceRect.height;
+        const grad = ctx.createLinearGradient(faceRect.x, barY, faceRect.x + faceRect.width, barY);
+        grad.addColorStop(0, "rgba(102,230,255,0)");
+        grad.addColorStop(0.5, "rgba(102,230,255,0.22)");
+        grad.addColorStop(1, "rgba(102,230,255,0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(faceRect.x, barY - 8, faceRect.width, 16);
+      }
+
+      function drawGlitchInBox(b, x, y) {
+        if (!hasCamera || video.readyState < 2) return;
+
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const sx = Math.max(0, Math.floor(rand(vw * 0.25, vw * 0.65)));
+        const sy = Math.max(0, Math.floor(rand(vh * 0.18, vh * 0.62)));
+        const sw = Math.max(32, Math.floor(rand(vw * 0.08, vw * 0.18)));
+        const sh = Math.max(24, Math.floor(rand(vh * 0.05, vh * 0.12)));
+
+        const tw = Math.max(60, Math.floor(b.w));
+        const th = Math.max(40, Math.floor(b.h));
+        fxCanvas.width = tw;
+        fxCanvas.height = th;
+
+        fxCtx.save();
+        fxCtx.clearRect(0, 0, tw, th);
+        fxCtx.filter = "grayscale(1) contrast(1.35) brightness(0.95)";
+        fxCtx.drawImage(video, sx, sy, sw, sh, 0, 0, tw, th);
+        fxCtx.restore();
+
+        const bands = 4 + Math.floor(Math.random() * 4);
+        for (let i = 0; i < bands; i++) {
+          const gy = Math.floor(rand(0, th - 8));
+          const gh = Math.floor(rand(4, Math.max(6, th * 0.22)));
+          const dx = Math.floor(rand(-10, 10));
+          const band = fxCtx.getImageData(0, gy, tw, gh);
+          fxCtx.putImageData(band, dx, gy);
+        }
+
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.drawImage(fxCanvas, x, y, b.w, b.h);
+
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = 0.22;
+        ctx.drawImage(fxCanvas, x + 2, y, b.w, b.h);
+        ctx.fillStyle = "rgba(255,95,95,0.10)";
+        ctx.fillRect(x, y, b.w, b.h);
+
+        ctx.globalAlpha = 0.16;
+        ctx.drawImage(fxCanvas, x - 2, y + 1, b.w, b.h);
+        ctx.fillStyle = "rgba(102,230,255,0.10)";
+        ctx.fillRect(x, y, b.w, b.h);
+
+        for (let i = 0; i < 2; i++) {
+          const gy = y + rand(0, b.h - 5);
+          const gh = rand(2, 8);
+          ctx.fillStyle = pick([
+            "rgba(102,230,255,0.22)",
+            "rgba(110,160,255,0.20)",
+            "rgba(255,205,112,0.16)",
+            "rgba(255,95,95,0.10)"
+          ]);
+          ctx.fillRect(x, gy, b.w, gh);
+        }
+
+        ctx.restore();
+      }
+
+      function drawDataBoxes(faceRect) {
+        if (!faceRect) return;
+
+        const anchor = {
+          x: faceRect.x + faceRect.width * 0.5,
+          y: faceRect.y + faceRect.height * 0.5
+        };
+
+        for (const b of boxes) {
+          const j = Math.sin(frameCount * 0.05 + b.phase) * b.jitter;
+          const x = b.x + j;
+          const y = b.y - j * 0.35;
+
+          ctx.save();
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, b.w, b.h);
+
+          ctx.strokeStyle = "rgba(255,255,255,0.16)";
+          ctx.strokeRect(x + 6, y - 6, b.w, b.h);
+          ctx.restore();
+
+          ctx.save();
+          ctx.strokeStyle = "rgba(255,255,255,0.24)";
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(anchor.x, anchor.y);
+          ctx.lineTo(x + b.w * 0.5, y + b.h * 0.5);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.save();
+          ctx.fillStyle = b.color;
+          ctx.font = `${Math.max(9, Math.floor(width * 0.010))}px monospace`;
+          ctx.fillText(b.value, x + 6, y + 16);
+
+          ctx.fillStyle = "rgba(255,255,255,0.68)";
+          ctx.font = `${Math.max(7, Math.floor(width * 0.007))}px monospace`;
+          ctx.fillText(b.label, x + 6, y + b.h + 12);
+          ctx.restore();
+
+          drawGlitchInBox(b, x, y);
+        }
+      }
+
+      function drawPeripheralData(faceRect) {
+        ctx.save();
+        const stripY = Math.max(110, height * 0.18);
+        const stripW = Math.min(width * 0.52, 420);
+        const stripX = (width - stripW) * 0.5;
+        const segments = 12;
+        const segW = stripW / segments;
+
+        for (let i = 0; i < segments; i++) {
+          const alpha = 0.08 + Math.sin(frameCount * 0.08 + i) * 0.04;
+          ctx.fillStyle = i % 4 === 0
+            ? `rgba(102,230,255,${0.14 + alpha})`
+            : i % 4 === 1
+            ? `rgba(110,160,255,${0.12 + alpha})`
+            : i % 4 === 2
+            ? `rgba(255,205,112,${0.10 + alpha})`
+            : `rgba(152,255,182,${0.11 + alpha})`;
+
+          ctx.fillRect(stripX + i * segW, stripY, segW - 2, 7 + Math.sin(frameCount * 0.03 + i) * 3);
+        }
+
+        ctx.strokeStyle = "rgba(255,255,255,0.12)";
+        ctx.strokeRect(stripX, stripY - 3, stripW, 15);
+        ctx.restore();
+
+        if (faceRect) {
+          ctx.save();
+          ctx.font = `${Math.max(8, Math.floor(width * 0.008))}px monospace`;
+          ctx.fillStyle = "rgba(255,255,255,0.42)";
+          ctx.fillText("SCAN FIELD ACTIVE", 18, stripY + 2);
+          ctx.restore();
+        }
+      }
+
+      function drawNoiseText(faceRect) {
+        const columns = 3;
+        ctx.save();
+        ctx.font = `${Math.max(7, Math.floor(width * 0.0065))}px monospace`;
+        for (let c = 0; c < columns; c++) {
+          const x = width * (0.08 + c * 0.26);
+          const yStart = height * 0.28 + Math.sin(frameCount * 0.01 + c) * 12;
+          for (let i = 0; i < 6; i++) {
+            const text = pick(dataStrings) + " " + (Math.random() * 9.999).toFixed(4);
+            ctx.fillStyle = `rgba(255,255,255,${0.04 + Math.random() * 0.08})`;
+            ctx.fillText(text, x, yStart + i * 16);
+          }
+        }
+
+        if (faceRect) {
+          const clusterX = Math.min(width - 160, faceRect.x + faceRect.width + 10);
+          const clusterY = faceRect.y + faceRect.height * 0.18;
+          for (let i = 0; i < 5; i++) {
+            ctx.fillStyle = pick([
+              "rgba(102,230,255,0.82)",
+              "rgba(110,160,255,0.80)",
+              "rgba(255,205,112,0.76)",
+              "rgba(152,255,182,0.82)"
+            ]);
+            ctx.fillText(
+              `${pick(KEYWORDS).toUpperCase()}_${Math.floor(rand(10, 99))}`,
+              clusterX + rand(-12, 12),
+              clusterY + i * 16
+            );
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawFrame() {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(10, 10, width - 20, height - 20);
+        ctx.restore();
+      }
+
+      function render() {
+        frameCount++;
+        drawVideoBW();
+        drawIdleNoise();
+        detectFace();
+
+        let mappedFace = null;
+        if (smoothedFace && hasCamera) {
+          mappedFace = mapVideoRectToCanvas(smoothedFace);
+          mappedFace.y += height * 0.045;
+        }
+
+        drawPeripheralData(mappedFace);
+        drawNoiseText(mappedFace);
+
+        if (mappedFace) {
+          drawFaceOverlay(mappedFace);
+          drawDataBoxes(mappedFace);
+          statusEl.textContent = "oracle scan active";
+        } else {
+          statusEl.textContent = hasCamera ? "awaiting face signal" : "camera idle";
+        }
+
+        drawCRT();
+        drawFrame();
+        requestAnimationFrame(render);
+      }
+
+      async function startCamera() {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: "user",
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            }
+          });
+          video.srcObject = stream;
+          await video.play();
+          hasCamera = true;
+          overlay.classList.add("hidden");
+          updateOracle(true);
+        } catch (err) {
+          console.error(err);
+          oracleMain.textContent = "camera access denied";
+          oracleSub.textContent = "manual oracle idle / no live signal";
+          statusEl.textContent = "camera unavailable";
+          overlay.querySelector(".panel p").textContent =
+            "Camera access was denied or unavailable. Please allow camera access and reload.";
+        }
+      }
+
+      startBtn.addEventListener("click", startCamera);
+      canvas.addEventListener("click", () => updateOracle(true));
+      canvas.addEventListener("touchstart", () => updateOracle(true), { passive: true });
+
+      updateOracle(true);
+      render();
+    })();
+  </script>
+</body>
+</html>
